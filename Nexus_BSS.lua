@@ -4481,7 +4481,7 @@ return UI.Tab("Home", "rbxassetid://10723415903", {
 
 	UI.Folder("Quick Start", {
 		UI.Switch("Auto Farm (All)", "autofarm_all", false, {
-			Tooltip = "Turns on Autofarm, Auto Dig, Sprinklers, Tokens, Convert, Sprouts, Face & Mob Avoid",
+			Tooltip = "Turns on Autofarm, Auto Dig, Sprinklers, Tokens, Convert, Sprouts, Face & Mob Avoid + Noclip",
 		}),
 		UI.Switch("Autofarm", "autofarm", false),
 		UI.Switch("Auto Dig", "auto_dig", true),
@@ -9004,6 +9004,9 @@ return function(title_text: string): Types.UI
 		Utils.StopShimmer()
 		Listeners.DisconnectAll()
 		Tasks.CancelAll()
+		if State.RestoreCollisions then
+			State.RestoreCollisions()
+		end
 
 		local gyro = State.Gyro
 		local root = State.Root
@@ -20790,6 +20793,46 @@ Config.OnChange("speed_value", function()
 	end
 end)
 toggle_speed(StateConfig.speed_enabled)
+
+-- Noclip while Auto Farm (All) is running
+local noclip_parts: { [BasePart]: boolean } = {}
+
+local function restore_collisions()
+	for part in noclip_parts do
+		part.CanCollide = true
+	end
+	table.clear(noclip_parts)
+end
+State.RestoreCollisions = restore_collisions
+
+local function noclip_step()
+	local character = State.Character
+	local humanoid = State.Humanoid
+	local enabled = StateConfig.autofarm_all and StateConfig.autofarm and humanoid and humanoid.Health > 0
+
+	-- keep collisions in the air so the character does not fall through the floor on landing
+	if enabled then
+		local state = humanoid:GetState()
+		enabled = state ~= Enum.HumanoidStateType.Jumping
+			and state ~= Enum.HumanoidStateType.Freefall
+			and state ~= Enum.HumanoidStateType.FallingDown
+	end
+
+	if not enabled then
+		restore_collisions()
+		return
+	end
+
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") and part.CanCollide then
+			noclip_parts[part] = true
+			part.CanCollide = false
+		end
+	end
+end
+
+__require("core/listeners").Add("noclip", __require("services").RunService.Stepped:Connect(noclip_step))
+-- End noclip
 
 return true
 end
